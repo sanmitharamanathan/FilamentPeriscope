@@ -1,3 +1,4 @@
+import { DISPLAY_CONFIG } from "./config.js";
 import { Game } from "./game.js";
 
 function bootstrap() {
@@ -18,10 +19,11 @@ function bootstrap() {
     context,
     statusElement,
   });
+  game.init();
 
   const handleResize = () => {
     const rect = canvas.getBoundingClientRect();
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, DISPLAY_CONFIG.MAX_DPR);
     const width = Math.max(1, Math.round(rect.width * dpr));
     const height = Math.max(1, Math.round(rect.height * dpr));
 
@@ -37,6 +39,8 @@ function bootstrap() {
 
   window.addEventListener("resize", handleResize);
   handleResize();
+
+  window.__FILAMENT_GAME__ = game;
 }
 
 if (document.readyState === "loading") {
