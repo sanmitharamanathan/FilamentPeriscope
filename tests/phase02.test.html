@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Phase 02 Architecture Verification</title>
+  </head>
+  <body>
+    <canvas id="test-canvas" width="960" height="540"></canvas>
+    <p id="test-status"></p>
+    <pre id="test-results"></pre>
+    <script type="module">
+      import {
+        ACTIONS,
+        DISPLAY_CONFIG,
+        GAME_CONFIG,
+        GAME_STATES,
+      } from "../js/config.js";
+      import { Game } from "../js/game.js";
+      import { InputManager } from "../js/input.js";
+      import { LevelRegistry, validateLevelDefinition } from "../js/levels.js";
+      import { OBSTACLE_TYPES, ObstacleRegistry } from "../js/obstacles.js";
+      import { Player } from "../js/player.js";
+      import { EventBus, GameStateManager } from "../js/state.js";
+
+      const results = [];
+      function assert(condition, message) {
+        if (!condition) {
+          throw new Error(`Assertion failed: ${message}`);
+        }
+        results.push(`PASS: ${message}`);
+      }
+
+      function assertThrows(fn, message) {
+        let threw = false;
+        try {
+          fn();
+        } catch {
+          threw = true;
+        }
+        assert(threw, message);
+      }
+
+      try {
+        // 1. Config checks
+        assert(Object.isFrozen(GAME_CONFIG), "GAME_CONFIG is frozen");
+        assert(
+          DISPLAY_CONFIG.BASE_WIDTH === 960 && DISPLAY_CONFIG.BASE_HEIGHT === 540,
+          "DISPLAY_CONFIG has 960x540 base resolution"
+        );
+
+        // 2. EventBus & GameStateManager checks
+        const bus = new EventBus();
+        let seenState = null;
+        const off = bus.on("state:change", (p) => {
+          seenState = p.currentState;
+        });
+        const sm = new GameStateManager({ eventBus: bus });
+        assert(sm.state === GAME_STATES.BOOT, "Initial state is BOOT");
+        assertThrows(
+          () => sm.transition(GAME_STATES.VICTORY),
+          "Rejects invalid transition BOOT -> VICTORY"
+        );
+        sm.transition(GAME_STATES.MENU);
+        assert(seenState === GAME_STATES.MENU, "EventBus notified of MENU state");
+        off();
+        sm.transition(GAME_STATES.PLAYING, { levelId: "lab-01" });
+        assert(sm.getSnapshot().levelId === "lab-01", "patchSession updates snapshot");
+        sm.resetLevelSession({ levelIndex: 1, incrementAttempt: true });
+        assert(
+          sm.getSnapshot().attempts === 2 && sm.getSnapshot().currentLevelIndex === 1,
+          "resetLevelSession increments attempts and sets levelIndex"
+        );
+
+        // 3. InputManager checks
+        const target = new EventTarget();
+        const input = new InputManager({ target });
+        let rotatedRightCount = 0;
+        input.onAction(ACTIONS.ROTATE_RIGHT, () => {
+          rotatedRightCount += 1;
+        });
+        input.attach();
+        target.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyE" }));
+        assert(input.isActionActive(ACTIONS.ROTATE_RIGHT), "KeyE activates ROTATE_RIGHT");
+        assert(input.consumeAction(ACTIONS.ROTATE_RIGHT), "consumeAction returns true once");
+        assert(!input.consumeAction(ACTIONS.ROTATE_RIGHT), "consumeAction clears after read");
+        assert(rotatedRightCount === 1, "Action callback fires once on initial press");
+        target.dispatchEvent(new KeyboardEvent("keyup", { code: "KeyE" }));
+        assert(!input.isActionActive(ACTIONS.ROTATE_RIGHT), "KeyE up clears ROTATE_RIGHT");
+        input.detach();
+
+        // 4. LevelRegistry checks
+        assertThrows(
+          () => validateLevelDefinition({ id: "bad" }),
+          "validateLevelDefinition rejects incomplete level"
+        );
+        const registry = new LevelRegistry([
+          { id: "lab-1", name: "Tutorial", spawn: { x: 80, y: 80 }, exit: { x: 800, y: 80 } },
+        ]);
+        assert(registry.count() === 1, "LevelRegistry registers valid level");
+        assert(registry.getById("lab-1").name === "Tutorial", "getById returns level");
+        assertThrows(
+          () =>
+            registry.register({
+              id: "lab-1",
+              name: "Duplicate",
+              spawn: { x: 0, y: 0 },
+              exit: { x: 10, y: 10 },
+            }),
+          "LevelRegistry rejects duplicate id"
+        );
+
+        // 5. ObstacleRegistry & Player checks
+        const obstacles = new ObstacleRegistry();
+        for (const type of Object.values(OBSTACLE_TYPES)) {
+          const entity = obstacles.create(type, { x: 100, y: 200 });
+          assert(entity.type === type && entity.active === true, `Creates ${type} entity`);
+        }
+        assertThrows(
+          () => obstacles.create("unknown-type"),
+          "ObstacleRegistry rejects unknown obstacle type"
+        );
+
+        const player = new Player({ x: 40, y: 60 });
+        player.x = 120;
+        player.alive = false;
+        player.reset();
+        assert(player.x === 40 && player.y === 60 && player.alive === true, "Player resets to spawn");
+
+        // 6. Game coordinator lifecycle checks
+        const canvas = document.getElementById("test-canvas");
+        const statusElement = document.getElementById("test-status");
+        const game = new Game({
+          canvas,
+          context: canvas.getContext("2d"),
+          statusElement,
+          levels: [
+            { id: "lab-1", name: "Optics Wing", spawn: { x: 120, y: 240 }, exit: { x: 840, y: 240 } },
+          ],
+          inputTarget: new EventTarget(),
+        });
+        game.init();
+        assert(game.state === GAME_STATES.MENU, "Game init transitions to MENU");
+        game.startSession(0);
+        assert(
+          game.state === GAME_STATES.PLAYING && game.player.x === 120,
+          "startSession enters PLAYING and positions player at level spawn"
+        );
+        game.pause();
+        assert(game.state === GAME_STATES.PAUSED, "Game pauses cleanly");
+        game.resume();
+        assert(game.state === GAME_STATES.PLAYING, "Game resumes cleanly");
+        game.restart();
+        assert(
+          game.state === GAME_STATES.PLAYING && game.getStateSnapshot().attempts === 2,
+          "Game restart increments attempts and re-enters PLAYING"
+        );
+        game.renderInitialScreen();
+        game.destroy();
+
+        document.getElementById("test-results").textContent =
+          `ALL_TESTS_PASSED (${results.length})\n` + results.join("\n");
+      } catch (error) {
+        document.getElementById("test-results").textContent =
+          `TEST_FAILED: ${error.stack || error.message}\n` + results.join("\n");
+      }
+    </script>
+  </body>
+</html>
