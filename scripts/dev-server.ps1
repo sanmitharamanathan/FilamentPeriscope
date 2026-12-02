@@ -7,7 +7,8 @@
 #>
 param(
   [int]$Port = 8080,
-  [string]$Root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+  [string]$Root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path,
+  [int]$IdleTimeoutSeconds = 0
 )
 
 $ErrorActionPreference = "Stop"
@@ -31,8 +32,19 @@ $listener.Start()
 $boundPort = $listener.LocalEndpoint.Port
 Write-Host "Serving $Root at http://127.0.0.1:$boundPort/ (Press Ctrl+C to stop)"
 
+$lastActivity = Get-Date
+
 try {
   while ($true) {
+    if (-not $listener.Pending()) {
+      if ($IdleTimeoutSeconds -gt 0 -and ((Get-Date) - $lastActivity).TotalSeconds -ge $IdleTimeoutSeconds) {
+        break
+      }
+      Start-Sleep -Milliseconds 15
+      continue
+    }
+
+    $lastActivity = Get-Date
     $client = $listener.AcceptTcpClient()
     try {
       $stream = $client.GetStream()
@@ -42,7 +54,6 @@ try {
         continue
       }
 
-      # Drain headers
       while ($true) {
         $line = $reader.ReadLine()
         if ([string]::IsNullOrEmpty($line)) { break }
