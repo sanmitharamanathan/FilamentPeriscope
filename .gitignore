@@ -1,0 +1,24 @@
+# Environment & Secrets
+.env
+.env.*
+*.pem
+*.key
+
+# OS Metadata
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs & Temporary Files
+*.log
+tmp/
+temp/
+
+# Editor / IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Optional Local Tooling
+node_modules/
