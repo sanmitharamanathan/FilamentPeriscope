@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0b0f14" />
+    <meta
+      name="description"
+      content="G1118: Filament Periscope — A futuristic 2D vacuum-tube laboratory puzzle game."
+    />
+    <title>G1118: Filament Periscope</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="viewport-frame" aria-label="G1118: Filament Periscope">
+      <header class="lab-banner">
+        <span class="lab-code">SECTOR G1118</span>
+        <h1 class="lab-title">G1118: Filament Periscope</h1>
+        <span class="lab-tag">VACUUM OPTICS LAB // INIT</span>
+      </header>
+
+      <div class="canvas-container">
+        <canvas
+          id="game-canvas"
+          width="960"
+          height="540"
+          aria-label="G1118: Filament Periscope game canvas"
+        >
+          Your browser does not support HTML5 Canvas.
+        </canvas>
+      </div>
+
+      <p id="game-status" class="sr-only" aria-live="polite">
+        G1118: Filament Periscope initialized.
+      </p>
+    </main>
+
+    <script type="module" src="js/main.js"></script>
+  </body>
+</html>
